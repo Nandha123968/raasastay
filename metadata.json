@@ -1,0 +1,8 @@
+{
+  "name": "Raasa Stays",
+  "description": "Raasa Stays — Experience the Extraordinary. Curated architectural villas and highland retreats across Bengaluru and India.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

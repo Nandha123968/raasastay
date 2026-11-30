@@ -1,0 +1,399 @@
+{
+  "entities": {
+    "SiteCmsConfig": {
+      "title": "SiteCmsConfig",
+      "description": "WordPress-style CMS configuration for Raasa Stays including brand, hero, cinema, SEO, Cloudinary media settings, flagship houses, stays, add-ons, about content, testimonials, and plugins.",
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "object",
+          "description": "Brand title, tagline, logo URL, domain, contact email, and footer copy."
+        },
+        "hero": {
+          "type": "object",
+          "description": "Hero headline, subheadline, background image URL, and quick destinations."
+        },
+        "cinema": {
+          "type": "object",
+          "description": "Full-screen cinema reel video URL, poster URL, labels, and visual preset."
+        },
+        "sections": {
+          "type": "object",
+          "description": "Editable section chapter labels and headings."
+        },
+        "seo": {
+          "type": "object",
+          "description": "Meta title, description, canonical URL, Open Graph, Twitter Card, and robots settings."
+        },
+        "media": {
+          "type": "object",
+          "description": "Cloudinary cloud name, unsigned preset, asset folder, and auto-optimize settings."
+        },
+        "flagships": {
+          "type": "array",
+          "description": "Flagship hospitality houses (Hasiru Farm Stay and Zest 43)."
+        },
+        "stays": {
+          "type": "array",
+          "description": "Published residences and villas catalog."
+        },
+        "addOns": {
+          "type": "array",
+          "description": "Concierge experience add-on options."
+        },
+        "about": {
+          "type": "object",
+          "description": "Editorial story, milestones, and hospitality standards."
+        },
+        "testimonials": {
+          "type": "array",
+          "description": "Verified guest testimonials and ratings."
+        },
+        "plugins": {
+          "type": "array",
+          "description": "WordPress-style plugin configurations and toggles."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase UID of the admin who last saved the CMS document."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-verified timestamp when CMS configuration was last updated."
+        }
+      },
+      "required": [
+        "brand",
+        "hero",
+        "cinema",
+        "sections",
+        "seo",
+        "media",
+        "flagships",
+        "stays",
+        "addOns",
+        "about",
+        "testimonials",
+        "plugins",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "GalleryItemDoc": {
+      "title": "GalleryItemDoc",
+      "description": "Individual architectural photography item displayed in the Raasa Stays gallery and backed by Cloudinary CDN URLs.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique gallery item identifier."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Display title of the gallery photograph."
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "Editorial caption describing the space."
+        },
+        "house": {
+          "type": "string",
+          "enum": ["Hasiru Farm Stay", "Zest 43"],
+          "description": "Hospitality house this photograph belongs to."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Neighbourhood or green belt location."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Hasiru Farm Stay", "Zest 43", "Architecture & Pools"],
+          "description": "Gallery filter category."
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 2048,
+          "description": "Cloudinary or static asset image URL."
+        },
+        "span": {
+          "type": "string",
+          "enum": ["wide", "tall", "standard"],
+          "description": "Editorial grid span layout."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "Whether uploaded by an administrator."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Public visibility marker used for secure storefront queries."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering index."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Admin UID that uploaded the item."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "caption",
+        "house",
+        "location",
+        "category",
+        "imageUrl",
+        "span",
+        "isCustom",
+        "visibility",
+        "sortOrder",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReservationDoc": {
+      "title": "ReservationDoc",
+      "description": "Guest stay reservation with personal contact details restricted to the booking owner and verified admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Reservation identifier."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the guest who created the reservation."
+        },
+        "confirmationCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Human-readable reservation confirmation code."
+        },
+        "stayId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Referenced stay identifier."
+        },
+        "stayTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Stay name at time of booking."
+        },
+        "stayLocation": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Stay location label."
+        },
+        "stayImage": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 2048,
+          "description": "Cover image URL for the booked stay."
+        },
+        "checkIn": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "description": "Check-in date (YYYY-MM-DD)."
+        },
+        "checkOut": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "description": "Check-out date (YYYY-MM-DD)."
+        },
+        "guests": {
+          "type": "number",
+          "description": "Number of guests."
+        },
+        "guestName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Guest full name (PII)."
+        },
+        "guestEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Guest email address (PII)."
+        },
+        "guestPhone": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional guest phone or WhatsApp number for concierge follow-up (PII)."
+        },
+        "selectedAddOns": {
+          "type": "array",
+          "description": "List of selected concierge add-on IDs (max 20)."
+        },
+        "quote": {
+          "type": "object",
+          "description": "Calculated tariff breakdown including nights, baseAmount, addOnsAmount, serviceAndGstAmount, totalAmount."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "cancelled"],
+          "description": "Reservation lifecycle status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when booked."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "confirmationCode",
+        "stayId",
+        "stayTitle",
+        "stayLocation",
+        "stayImage",
+        "checkIn",
+        "checkOut",
+        "guests",
+        "guestName",
+        "guestEmail",
+        "selectedAddOns",
+        "quote",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfileDoc": {
+      "title": "UserProfileDoc",
+      "description": "Private user account profile isolated to owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Verified account email."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["guest", "admin"],
+          "description": "Account role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "AdminRoleDoc": {
+      "title": "AdminRoleDoc",
+      "description": "Server-trusted admin role allowlist entry keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Admin Firebase UID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Admin verified email."
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteCmsConfig" },
+      "description": "Publicly readable storefront CMS configuration; writable solely by verified admins."
+    },
+    "/galleryItems/{itemId}": {
+      "schema": { "$ref": "#/entities/GalleryItemDoc" },
+      "description": "Architectural gallery items with public visibility; managed by verified admins."
+    },
+    "/reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/ReservationDoc" },
+      "description": "Guest stay reservations containing PII; readable/writable only by booking owner or admins."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfileDoc" },
+      "description": "User profile documents restricted strictly to the profile owner and admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRoleDoc" },
+      "description": "Admin role documents writable only by existing verified admins."
+    }
+  }
+}

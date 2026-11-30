@@ -1,0 +1,306 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: deny all unmatched reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == 'raasastays@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidHttpOrAssetUrl(val) {
+      return val is string && val.size() >= 5 && val.size() <= 2048 &&
+        (val.matches('^https://.*') || val.matches('^/.*'));
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validators
+    // -------------------------------------------------------------------------
+    function isValidSiteCmsConfig(data) {
+      return data.keys().hasAll([
+          'brand', 'hero', 'cinema', 'sections', 'seo', 'media',
+          'flagships', 'stays', 'addOns', 'about', 'testimonials',
+          'plugins', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'brand', 'hero', 'cinema', 'sections', 'seo', 'media',
+          'flagships', 'stays', 'addOns', 'about', 'testimonials',
+          'plugins', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.brand is map &&
+        data.hero is map &&
+        data.cinema is map &&
+        data.sections is map &&
+        data.seo is map &&
+        data.media is map &&
+        data.about is map &&
+        data.flagships is list && data.flagships.size() <= 12 &&
+        data.stays is list && data.stays.size() <= 60 &&
+        data.addOns is list && data.addOns.size() <= 40 &&
+        data.testimonials is list && data.testimonials.size() <= 100 &&
+        data.plugins is list && data.plugins.size() <= 60 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'caption', 'house', 'location', 'category',
+          'imageUrl', 'span', 'isCustom', 'visibility', 'sortOrder',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'caption', 'house', 'location', 'category',
+          'imageUrl', 'span', 'isCustom', 'visibility', 'sortOrder',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 400 &&
+        data.house in ['Hasiru Farm Stay', 'Zest 43'] &&
+        data.location is string && data.location.size() >= 2 && data.location.size() <= 120 &&
+        data.category in ['Hasiru Farm Stay', 'Zest 43', 'Architecture & Pools'] &&
+        isValidHttpOrAssetUrl(data.imageUrl) &&
+        data.span in ['wide', 'tall', 'standard'] &&
+        data.isCustom is bool &&
+        data.visibility == 'public' &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReservation(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'confirmationCode', 'stayId', 'stayTitle',
+          'stayLocation', 'stayImage', 'checkIn', 'checkOut', 'guests',
+          'guestName', 'guestEmail', 'selectedAddOns', 'quote', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'confirmationCode', 'stayId', 'stayTitle',
+          'stayLocation', 'stayImage', 'checkIn', 'checkOut', 'guests',
+          'guestName', 'guestEmail', 'guestPhone', 'selectedAddOns', 'quote', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        data.confirmationCode is string && data.confirmationCode.size() >= 4 && data.confirmationCode.size() <= 32 &&
+        data.stayId is string && data.stayId.size() >= 1 && data.stayId.size() <= 128 &&
+        data.stayTitle is string && data.stayTitle.size() >= 2 && data.stayTitle.size() <= 160 &&
+        data.stayLocation is string && data.stayLocation.size() >= 2 && data.stayLocation.size() <= 160 &&
+        isValidHttpOrAssetUrl(data.stayImage) &&
+        data.checkIn is string && data.checkIn.size() >= 8 && data.checkIn.size() <= 32 &&
+        data.checkOut is string && data.checkOut.size() >= 8 && data.checkOut.size() <= 32 &&
+        data.guests is number && data.guests >= 1 && data.guests <= 30 &&
+        data.guestName is string && data.guestName.size() >= 2 && data.guestName.size() <= 120 &&
+        data.guestEmail is string && data.guestEmail.size() >= 5 && data.guestEmail.size() <= 160 &&
+        (!('guestPhone' in data) || (data.guestPhone is string && data.guestPhone.size() <= 32)) &&
+        data.selectedAddOns is list && data.selectedAddOns.size() <= 20 &&
+        (data.selectedAddOns.size() == 0 || data.selectedAddOns[0] is string) &&
+        data.quote is map &&
+        data.quote.keys().hasAll(['nights', 'baseAmount', 'addOnsAmount', 'serviceAndGstAmount', 'totalAmount']) &&
+        data.quote.keys().hasOnly(['nights', 'baseAmount', 'addOnsAmount', 'serviceAndGstAmount', 'totalAmount']) &&
+        data.quote.nights is number && data.quote.nights >= 1 && data.quote.nights <= 365 &&
+        data.quote.totalAmount is number && data.quote.totalAmount >= 0 &&
+        data.status in ['confirmed', 'cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['guest', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.grantedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Storefront CMS configuration (public catalog read, admin-only write)
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'main';
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(configId) &&
+        configId == 'main' &&
+        isValidSiteCmsConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(configId) &&
+        configId == 'main' &&
+        isValidSiteCmsConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'brand', 'hero', 'cinema', 'sections', 'seo', 'media',
+          'flagships', 'stays', 'addOns', 'about', 'testimonials',
+          'plugins', 'updatedBy', 'updatedAt'
+        ]) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // Architectural Gallery Items (public visibility query enforced, admin-only write)
+    match /galleryItems/{itemId} {
+      allow get: if isValidId(itemId) && (existing().visibility == 'public' || isAdmin());
+      allow list: if resource.data.visibility == 'public' || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(itemId) &&
+        isValidGalleryItem(incoming()) &&
+        incoming().id == itemId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(itemId) &&
+        isValidGalleryItem(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'caption', 'house', 'location', 'category',
+          'imageUrl', 'span', 'isCustom', 'visibility', 'sortOrder', 'updatedAt'
+        ]) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    // Guest Stay Reservations (strict PII isolation: booking owner or admin)
+    match /reservations/{reservationId} {
+      allow get: if isValidId(reservationId) && (
+        isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isVerifiedEmail() &&
+        isValidId(reservationId) &&
+        isValidReservation(incoming()) &&
+        incoming().id == reservationId &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'confirmed' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail() &&
+        isValidId(reservationId) &&
+        isValidReservation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().confirmationCode == existing().confirmationCode &&
+        incoming().stayId == existing().stayId &&
+        incoming().quote == existing().quote &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status == 'confirmed' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(reservationId) && (
+        isAdmin() || (isVerifiedEmail() && existing().userId == request.auth.uid)
+      );
+    }
+
+    // Isolated User Profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (
+        isAdmin() || (isSignedIn() && request.auth.uid == userId)
+      );
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().role == 'guest' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt'])
+          ) ||
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Trusted Admin Allowlist
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(uid) &&
+        isValidAdminRole(incoming()) &&
+        incoming().uid == uid &&
+        incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+  }
+}
