@@ -367,7 +367,7 @@ begin
 
       if v_addon_price is null then
         select ap.price_inr, ap.billing
-          into v_addon_price, ap.billing
+          into v_addon_price, v_addon_billing
           from public.raasa_addons_pricing ap
           where ap.addon_id = v_addon_id and ap.active = true;
       end if;
@@ -716,3 +716,16 @@ create policy "Public read gallery items"
 
 -- Note: public.raasa_guests and public.raasa_reservations intentionally have ZERO client policies
 -- and explicit REVOKEs so password hashes and guest PII are strictly isolated to server-side SUPABASE_SERVICE_ROLE_KEY.
+
+do $$
+begin
+  if exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'rls_auto_enable'
+  ) then
+    execute 'revoke execute on function public.rls_auto_enable() from public, anon, authenticated';
+  end if;
+end;
+$$;
