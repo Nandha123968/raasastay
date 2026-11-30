@@ -1,0 +1,30 @@
+# ============================================================================
+# Cloudflare Workers Local Secrets (.dev.vars)
+# Copy this file to `.dev.vars` for `npm run cf:dev` local Worker testing.
+# In production on Cloudflare, set these via `npx wrangler secret put <KEY>`
+# or Cloudflare Dashboard -> Workers & Pages -> raasa-stays -> Settings -> Variables & Secrets.
+# NEVER commit `.dev.vars` to Git.
+# ============================================================================
+
+SESSION_SECRET=
+ADMIN_PASSCODE=
+
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_ANON_KEY=
+
+TURNSTILE_SECRET_KEY=
+
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+
+# Hostinger / Custom Domain SMTPS (Port 465 recommended on Cloudflare Workers)
+SMTP_HOST=smtp.hostinger.com
+SMTP_PASS=
+
+# Optional personal Gmail App Password fallback
+GMAIL_USER=
+GMAIL_APP_PASSWORD=
+
+# Optional HTTPS email API fallback (Resend)
+RESEND_API_KEY=
