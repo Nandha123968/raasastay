@@ -374,15 +374,22 @@ export async function downloadReservationVoucherPdf(reservation: Reservation): P
 
 export async function resendReservationEmailOnServer(
   reservationId: string,
-  bearerToken?: string | null
+  bearerToken?: string | null,
+  confirmationCode?: string,
+  guestEmail?: string
 ): Promise<{ ok: boolean; emailStatus?: BookingEmailStatus; error?: string }> {
-  if (!bearerToken) {
-    return { ok: false, error: 'Sign-in required to send confirmation email.' };
-  }
   try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (bearerToken) {
+      headers.Authorization = `Bearer ${bearerToken}`;
+    }
     const res = await fetch(`/api/reservations/${encodeURIComponent(reservationId)}/resend-email`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${bearerToken}` },
+      headers,
+      body: JSON.stringify({
+        confirmationCode: confirmationCode || '',
+        guestEmail: guestEmail || '',
+      }),
     });
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;

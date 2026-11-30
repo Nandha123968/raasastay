@@ -84,6 +84,20 @@ interface StoredReservationRecord {
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const GUEST_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(key: string, maxPerMinute: number): boolean {
+  const now = Date.now();
+  const existing = rateBuckets.get(key);
+  if (!existing || now > existing.resetAt) {
+    if (rateBuckets.size > 2000) rateBuckets.clear();
+    rateBuckets.set(key, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (existing.count >= maxPerMinute) return false;
+  existing.count += 1;
+  return true;
+}
 
 const SECURITY_HEADERS: Record<string, string> = {
   'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
@@ -1593,11 +1607,16 @@ async function handleApiRequest(
 
   const resendMatch = pathname.match(/^\/api\/reservations\/([^/]+)\/resend-email$/);
   if (method === 'POST' && resendMatch) {
+    if (!checkRateLimit(`${clientIp}:resend`, 6)) {
+      return jsonResponse({ error: 'Too many email retry attempts. Please wait a minute.' }, 429);
+    }
+
     const isAdmin = isAdminAuthenticated(request, env);
     const guestSession = getGuestSession(request, env);
-    if (!isAdmin && !guestSession) {
-      return jsonResponse({ error: 'Sign-in required to resend confirmation email.' }, 401);
-    }
+    const body = await readJsonBody(request);
+    const bodyCode = typeof body.confirmationCode === 'string' ? body.confirmationCode.trim() : '';
+    const bodyEmail =
+      typeof body.guestEmail === 'string' ? body.guestEmail.trim().toLowerCase() : '';
 
     const reservationId = decodeURIComponent(resendMatch[1]);
     if (!isSafeEntityId(reservationId)) {
@@ -1609,11 +1628,16 @@ async function handleApiRequest(
     if (!target) {
       return jsonResponse({ error: 'Reservation not found.' }, 404);
     }
-    if (
-      !isAdmin &&
-      guestSession &&
-      target.guestEmail.toLowerCase() !== guestSession.email.toLowerCase()
-    ) {
+
+    const matchesSignedInGuest =
+      Boolean(guestSession) &&
+      target.guestEmail.toLowerCase() === guestSession!.email.toLowerCase();
+    const matchesDirectConfirmation =
+      Boolean(bodyCode && bodyEmail) &&
+      target.confirmationCode === bodyCode &&
+      target.guestEmail.toLowerCase() === bodyEmail;
+
+    if (!isAdmin && !matchesSignedInGuest && !matchesDirectConfirmation) {
       return jsonResponse(
         { error: 'You can only resend confirmation for your own reservation.' },
         403

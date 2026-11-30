@@ -33,7 +33,7 @@
     "SMTP_SECURE": "true",
     "SMTP_USER": "bookings@raasastays.com",
     "SMTP_FROM": "Raasa Stays Bookings <bookings@raasastays.com>",
-    "SMTP_ADMIN_BCC": "admin@raasastays.com",
+    "SMTP_ADMIN_BCC": "bookings@raasastays.com",
     "VITE_TURNSTILE_SITE_KEY": ""
   }
 }

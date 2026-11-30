@@ -386,20 +386,15 @@ export function StayDetailModal({
 
   const handleRetryEmail = async () => {
     if (!confirmedReservation || emailRetrying) return;
-    if (!bearerToken) {
-      setEmailStatus({
-        sent: false,
-        configured: true,
-        recipient: confirmedReservation.guestEmail,
-        message:
-          'Download your official PDF voucher directly below, or contact bookings@raasastays.com for an email copy.',
-      });
-      return;
-    }
 
     setEmailRetrying(true);
     try {
-      const res = await resendReservationEmailOnServer(confirmedReservation.id, bearerToken);
+      const res = await resendReservationEmailOnServer(
+        confirmedReservation.id,
+        bearerToken,
+        confirmedReservation.confirmationCode,
+        confirmedReservation.guestEmail
+      );
       if (res.ok && res.emailStatus) {
         setEmailStatus(res.emailStatus);
       } else {
@@ -657,7 +652,7 @@ export function StayDetailModal({
                         </div>
                       </div>
 
-                      {emailFailedAfterAttempt && bearerToken && (
+                      {emailFailedAfterAttempt && (
                         <div className="pl-6">
                           <button
                             type="button"

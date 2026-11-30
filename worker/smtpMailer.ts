@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { connect } from 'cloudflare:sockets';
 import {
   formatWorkerBookingDate,
@@ -19,6 +20,8 @@ export interface WorkerEmailEnv {
   GMAIL_USER?: string;
   GMAIL_APP_PASSWORD?: string;
   RESEND_API_KEY?: string;
+  SUPABASE_URL?: string;
+  SESSION_SECRET?: string;
 }
 
 export interface WorkerEmailResult {
@@ -185,6 +188,131 @@ function buildConfirmationEmailParts(booking: WorkerVoucherBooking): {
   return { subject, text, html };
 }
 
+function buildDotStuffedMimeMessage(params: {
+  fromHeader: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  filename: string;
+  pdfBytes: Uint8Array;
+}): { messageId: string; dotStuffedMimeBody: string } {
+  const messageId = `<${crypto.randomUUID()}@raasastays.com>`;
+  const mixedBoundary = `raasa_mixed_${crypto.randomUUID().replace(/-/g, '')}`;
+  const altBoundary = `raasa_alt_${crypto.randomUUID().replace(/-/g, '')}`;
+  const encodedSubject = `=?UTF-8?B?${utf8ToBase64(stripHeaderBreaks(params.subject))}?=`;
+  const pdfBase64 = wrapBase64Lines(bytesToBase64(params.pdfBytes));
+
+  const mimeLines = [
+    `From: ${stripHeaderBreaks(params.fromHeader)}`,
+    `To: <${params.to}>`,
+    'Reply-To: support@raasastays.com',
+    `Subject: ${encodedSubject}`,
+    `Message-ID: ${messageId}`,
+    `Date: ${new Date().toUTCString()}`,
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/mixed; boundary="${mixedBoundary}"`,
+    '',
+    `--${mixedBoundary}`,
+    `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+    '',
+    `--${altBoundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    wrapBase64Lines(utf8ToBase64(params.text)),
+    '',
+    `--${altBoundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    wrapBase64Lines(utf8ToBase64(params.html)),
+    '',
+    `--${altBoundary}--`,
+    '',
+    `--${mixedBoundary}`,
+    `Content-Type: application/pdf; name="${params.filename}"`,
+    `Content-Disposition: attachment; filename="${params.filename}"`,
+    'Content-Transfer-Encoding: base64',
+    '',
+    pdfBase64,
+    '',
+    `--${mixedBoundary}--`,
+  ];
+
+  const dotStuffedMimeBody = mimeLines
+    .map((line) => (line.startsWith('.') ? `.${line}` : line))
+    .join('\r\n');
+
+  return { messageId, dotStuffedMimeBody };
+}
+
+async function sendViaSupabaseSmtpRelay(params: {
+  supabaseUrl: string;
+  relaySecret: string;
+  host: string;
+  port: number;
+  user: string;
+  pass: string;
+  fromHeader: string;
+  to: string;
+  bcc?: string;
+  subject: string;
+  text: string;
+  html: string;
+  filename: string;
+  pdfBytes: Uint8Array;
+}): Promise<string> {
+  const { messageId, dotStuffedMimeBody } = buildDotStuffedMimeMessage(params);
+  const envelopeFrom = extractEmailAddress(params.fromHeader, params.user);
+  const cleanBcc = params.bcc ? extractEmailAddress(params.bcc, '') : '';
+
+  const bodyJson = JSON.stringify({
+    host: params.host,
+    port: params.port,
+    user: params.user,
+    pass: params.pass,
+    envelopeFrom,
+    to: params.to,
+    bcc: cleanBcc || undefined,
+    messageId,
+    dotStuffedMimeBody,
+  });
+
+  const timestamp = String(Date.now());
+  const signature = crypto
+    .createHmac('sha256', params.relaySecret)
+    .update(`${timestamp}.${bodyJson}`)
+    .digest('hex');
+
+  const endpoint = `${params.supabaseUrl.replace(/\/+$/, '')}/functions/v1/send-booking-email`;
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Raasa-Timestamp': timestamp,
+      'X-Raasa-Signature': signature,
+    },
+    body: bodyJson,
+    signal: AbortSignal.timeout(12_000),
+  });
+
+  const parsed = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    code?: string;
+    error?: string;
+    messageId?: string;
+  } | null;
+
+  if (!res.ok || !parsed?.ok) {
+    const err = new Error(parsed?.error || `RELAY_HTTP_${res.status}`);
+    (err as Error & { code?: string }).code = parsed?.code || 'DELIVERY_FAILED';
+    throw err;
+  }
+
+  return parsed.messageId || messageId;
+}
+
 function getRuntimeMailConfig(env: WorkerEmailEnv) {
   const smtpHost = (env.SMTP_HOST || '').trim();
   const smtpUser = (env.SMTP_USER || '').trim();
@@ -342,64 +470,22 @@ async function sendViaSmtpSocket(params: {
     await sendLine(`RCPT TO:<${params.to}>`, [250, 251]);
 
     const cleanBcc = params.bcc ? extractEmailAddress(params.bcc, '') : '';
-    if (cleanBcc && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanBcc)) {
-      await sendLine(`RCPT TO:<${cleanBcc}>`, [250, 251]);
+    if (
+      cleanBcc &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanBcc) &&
+      cleanBcc.toLowerCase() !== params.to.toLowerCase()
+    ) {
+      try {
+        await sendLine(`RCPT TO:<${cleanBcc}>`, [250, 251]);
+      } catch {
+        // Never fail primary guest delivery if optional BCC mailbox rejects
+      }
     }
 
     await sendLine('DATA', [354]);
 
-    const messageId = `<${crypto.randomUUID()}@raasastays.com>`;
-    const mixedBoundary = `raasa_mixed_${crypto.randomUUID().replace(/-/g, '')}`;
-    const altBoundary = `raasa_alt_${crypto.randomUUID().replace(/-/g, '')}`;
-    const encodedSubject = `=?UTF-8?B?${utf8ToBase64(stripHeaderBreaks(params.subject))}?=`;
-    const pdfBase64 = wrapBase64Lines(bytesToBase64(params.pdfBytes));
-
-    const mimeLines = [
-      `From: ${stripHeaderBreaks(params.fromHeader)}`,
-      `To: <${params.to}>`,
-      'Reply-To: support@raasastays.com',
-      `Subject: ${encodedSubject}`,
-      `Message-ID: ${messageId}`,
-      `Date: ${new Date().toUTCString()}`,
-      'MIME-Version: 1.0',
-      `Content-Type: multipart/mixed; boundary="${mixedBoundary}"`,
-      '',
-      `--${mixedBoundary}`,
-      `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
-      '',
-      `--${altBoundary}`,
-      'Content-Type: text/plain; charset="UTF-8"',
-      'Content-Transfer-Encoding: base64',
-      '',
-      wrapBase64Lines(utf8ToBase64(params.text)),
-      '',
-      `--${altBoundary}`,
-      'Content-Type: text/html; charset="UTF-8"',
-      'Content-Transfer-Encoding: base64',
-      '',
-      wrapBase64Lines(utf8ToBase64(params.html)),
-      '',
-      `--${altBoundary}--`,
-      '',
-      `--${mixedBoundary}`,
-      `Content-Type: application/pdf; name="${params.filename}"`,
-      `Content-Disposition: attachment; filename="${params.filename}"`,
-      'Content-Transfer-Encoding: base64',
-      '',
-      pdfBase64,
-      '',
-      `--${mixedBoundary}--`,
-      '.',
-    ];
-
-    // Transparency dot-stuffing on body lines before final ".\r\n"
-    const bodyWithDotStuffing = mimeLines
-      .map((line, idx) =>
-        idx < mimeLines.length - 1 && line.startsWith('.') ? `.${line}` : line
-      )
-      .join('\r\n');
-
-    await sendLine(bodyWithDotStuffing, [250]);
+    const { messageId, dotStuffedMimeBody } = buildDotStuffedMimeMessage(params);
+    await sendLine(`${dotStuffedMimeBody}\r\n.`, [250]);
     try {
       await writer.write(encoder.encode('QUIT\r\n'));
     } catch {
@@ -454,21 +540,22 @@ export async function dispatchWorkerBookingEmail(
 
     const parts = buildConfirmationEmailParts(booking);
 
-    // 1. Primary: Direct Hostinger / Gmail SMTPS socket over cloudflare:sockets
+    // 1. Primary: Hostinger / Custom Domain / Gmail SMTPS
+    // Note: smtp.hostinger.com sits behind Cloudflare Spectrum IPs (172.65.x.x), which Cloudflare Workers
+    // blocks on direct cloudflare:sockets. Route Spectrum-backed hosts through our HMAC-signed Supabase Edge Relay.
     if (cfg.host && cfg.user && cfg.pass) {
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => {
-          const timeoutErr = new Error('SMTP connection timed out');
-          (timeoutErr as Error & { code?: string }).code = 'ETIMEDOUT';
-          reject(timeoutErr);
-        }, 10_000);
-      });
+      const supabaseUrl = (env.SUPABASE_URL || '').trim();
+      const relaySecret = (env.SESSION_SECRET || '').trim();
+      const isSpectrumBackedSmtp = cfg.host.toLowerCase().includes('hostinger.com');
 
-      const messageId = await Promise.race([
-        sendViaSmtpSocket({
+      let messageId: string;
+
+      if (isSpectrumBackedSmtp && supabaseUrl && relaySecret) {
+        messageId = await sendViaSupabaseSmtpRelay({
+          supabaseUrl,
+          relaySecret,
           host: cfg.host,
           port: cfg.port,
-          implicitTls: cfg.implicitTls,
           user: cfg.user,
           pass: cfg.pass,
           fromHeader: cfg.from,
@@ -479,9 +566,58 @@ export async function dispatchWorkerBookingEmail(
           html: parts.html,
           filename,
           pdfBytes,
-        }),
-        timeoutPromise,
-      ]);
+        });
+      } else {
+        try {
+          const timeoutPromise = new Promise<never>((_, reject) => {
+            setTimeout(() => {
+              const timeoutErr = new Error('SMTP connection timed out');
+              (timeoutErr as Error & { code?: string }).code = 'ETIMEDOUT';
+              reject(timeoutErr);
+            }, 8_000);
+          });
+
+          messageId = await Promise.race([
+            sendViaSmtpSocket({
+              host: cfg.host,
+              port: cfg.port,
+              implicitTls: cfg.implicitTls,
+              user: cfg.user,
+              pass: cfg.pass,
+              fromHeader: cfg.from,
+              to: recipient,
+              bcc: cfg.bcc || undefined,
+              subject: parts.subject,
+              text: parts.text,
+              html: parts.html,
+              filename,
+              pdfBytes,
+            }),
+            timeoutPromise,
+          ]);
+        } catch (sockErr) {
+          if (supabaseUrl && relaySecret) {
+            messageId = await sendViaSupabaseSmtpRelay({
+              supabaseUrl,
+              relaySecret,
+              host: cfg.host,
+              port: 465,
+              user: cfg.user,
+              pass: cfg.pass,
+              fromHeader: cfg.from,
+              to: recipient,
+              bcc: cfg.bcc || undefined,
+              subject: parts.subject,
+              text: parts.text,
+              html: parts.html,
+              filename,
+              pdfBytes,
+            });
+          } else {
+            throw sockErr;
+          }
+        }
+      }
 
       return {
         sent: true,
